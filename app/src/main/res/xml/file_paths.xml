@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path
+        name="camera_captures"
+        path="camera/" />
+    <cache-path
+        name="geojson_exports"
+        path="exports/" />
+    <cache-path
+        name="document_previews"
+        path="doc_previews/" />
+</paths>

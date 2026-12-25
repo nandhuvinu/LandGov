@@ -1,0 +1,6 @@
+{
+  "name": "LandGov",
+  "description": "An Integrated GIS-based Digital Public Infrastructure for Land Governance.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,523 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Publicly scoped account profile and role metadata for a LandGov user (no PII).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["CITIZEN", "OFFICIAL"] },
+        "pendingOfficialRequest": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "fullName", "role", "pendingOfficialRequest", "createdAt", "updatedAt"]
+    },
+    "UserPrivateInfo": {
+      "title": "UserPrivateInfo",
+      "description": "Isolated PII document for a user (email, phone, verification flag).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 30 },
+        "emailVerified": { "type": "boolean" },
+        "securityQuestion": { "type": "string", "maxLength": 160 },
+        "securityAnswerHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "phone", "emailVerified", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted marker document granting Government Official privileges.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "grantedBy": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "grantedBy", "createdAt"]
+    },
+    "LandRecord": {
+      "title": "LandRecord",
+      "description": "Public land parcel metadata and non-nested GeoJSON boundary vertices.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "surveyNumber": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "propertyId": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "areaSqMeters": { "type": "number" },
+        "areaDisplay": { "type": "string", "maxLength": 100 },
+        "village": { "type": "string", "maxLength": 100 },
+        "taluk": { "type": "string", "maxLength": 100 },
+        "district": { "type": "string", "maxLength": 100 },
+        "state": { "type": "string", "maxLength": 100 },
+        "landUse": { "type": "string", "enum": ["RESIDENTIAL", "AGRICULTURAL", "COMMERCIAL", "INDUSTRIAL", "GOVERNMENT"] },
+        "verificationStatus": { "type": "string", "enum": ["VERIFIED", "PENDING", "UNAVAILABLE", "REJECTED"] },
+        "disputeStatus": { "type": "string", "enum": ["NONE", "UNDER_REVIEW", "DISPUTED", "RESTRICTED"] },
+        "restrictionNote": { "type": "string", "maxLength": 400 },
+        "centroid": { "type": "object" },
+        "boundaryPoints": { "type": "array" },
+        "boundarySummary": { "type": "string", "maxLength": 300 },
+        "lastUpdatedAt": { "type": "string", "maxLength": 64 },
+        "dataSource": { "type": "string", "maxLength": 160 },
+        "isIllustrativeSample": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "surveyNumber",
+        "propertyId",
+        "areaSqMeters",
+        "areaDisplay",
+        "village",
+        "taluk",
+        "district",
+        "state",
+        "landUse",
+        "verificationStatus",
+        "disputeStatus",
+        "centroid",
+        "boundaryPoints",
+        "boundarySummary",
+        "lastUpdatedAt",
+        "dataSource",
+        "isIllustrativeSample",
+        "updatedAt"
+      ]
+    },
+    "LandOwnership": {
+      "title": "LandOwnership",
+      "description": "Access-restricted ownership and transaction history for a parcel.",
+      "type": "object",
+      "properties": {
+        "recordId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUserIds": { "type": "array" },
+        "currentOwners": { "type": "array" },
+        "transactionHistory": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["recordId", "ownerUserIds", "currentOwners", "transactionHistory", "updatedAt"]
+    },
+    "PropertyTaxRecord": {
+      "title": "PropertyTaxRecord",
+      "description": "Property tax assessment summary and bounded receipt history.",
+      "type": "object",
+      "properties": {
+        "propertyId": { "type": "string", "maxLength": 80 },
+        "surveyNumber": { "type": "string", "maxLength": 80 },
+        "assessmentYear": { "type": "string", "maxLength": 20 },
+        "annualTaxAmount": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 10 },
+        "outstandingAmount": { "type": "number" },
+        "paymentStatus": { "type": "string", "enum": ["PAID", "DUE", "PARTIAL", "UNAVAILABLE"] },
+        "dueDate": { "type": "string", "maxLength": 32 },
+        "externalGatewayConnected": { "type": "boolean" },
+        "gatewayNotice": { "type": "string", "maxLength": 300 },
+        "dataSource": { "type": "string", "maxLength": 160 },
+        "history": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "propertyId",
+        "surveyNumber",
+        "assessmentYear",
+        "annualTaxAmount",
+        "currency",
+        "outstandingAmount",
+        "paymentStatus",
+        "dueDate",
+        "externalGatewayConnected",
+        "gatewayNotice",
+        "dataSource",
+        "history",
+        "updatedAt"
+      ]
+    },
+    "LandDocument": {
+      "title": "LandDocument",
+      "description": "Supporting land document metadata with optional chunked file storage reference.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyId": { "type": "string", "maxLength": 80 },
+        "surveyNumber": { "type": "string", "maxLength": 80 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "documentType": { "type": "string", "enum": ["DEED", "SURVEY_SKETCH", "TAX_RECEIPT", "IDENTITY_PROOF", "OTHER"] },
+        "mimeType": { "type": "string", "maxLength": 80 },
+        "fileSizeBytes": { "type": "number" },
+        "originalFileName": { "type": "string", "maxLength": 160 },
+        "uploadedByUserId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uploadedByName": { "type": "string", "maxLength": 120 },
+        "verificationStatus": { "type": "string", "enum": ["VERIFIED", "PENDING", "UNAVAILABLE", "REJECTED"] },
+        "reviewNotes": { "type": "string", "maxLength": 400 },
+        "uploadedAt": { "type": "string", "maxLength": 64 },
+        "reviewedAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "history": { "type": "array" },
+        "hasFileContent": { "type": "boolean" },
+        "chunkCount": { "type": "number" },
+        "fileSha256": { "type": "string", "minLength": 64, "maxLength": 64 }
+      },
+      "required": [
+        "id",
+        "propertyId",
+        "surveyNumber",
+        "title",
+        "documentType",
+        "mimeType",
+        "fileSizeBytes",
+        "originalFileName",
+        "uploadedByUserId",
+        "uploadedByName",
+        "verificationStatus",
+        "uploadedAt",
+        "updatedAt",
+        "history"
+      ]
+    },
+    "DocumentFileChunk": {
+      "title": "DocumentFileChunk",
+      "description": "Immutable Base64 chunk of an uploaded citizen image or PDF stored under a document.",
+      "type": "object",
+      "properties": {
+        "uploadedByUserId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "chunkIndex": { "type": "number" },
+        "totalChunks": { "type": "number" },
+        "mimeType": { "type": "string", "maxLength": 80 },
+        "originalFileName": { "type": "string", "maxLength": 160 },
+        "base64Data": { "type": "string", "minLength": 1, "maxLength": 650000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "uploadedByUserId",
+        "chunkIndex",
+        "totalChunks",
+        "mimeType",
+        "originalFileName",
+        "base64Data",
+        "createdAt"
+      ]
+    },
+    "LandApplication": {
+      "title": "LandApplication",
+      "description": "Citizen governance application linked to a parcel.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "applicantUserId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "applicantName": { "type": "string", "maxLength": 120 },
+        "propertyId": { "type": "string", "maxLength": 80 },
+        "surveyNumber": { "type": "string", "maxLength": 80 },
+        "applicationType": { "type": "string", "enum": ["RECORD_CORRECTION", "OWNERSHIP_VERIFICATION", "BOUNDARY_SURVEY", "MUTATION_REQUEST"] },
+        "description": { "type": "string", "minLength": 10, "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["SUBMITTED", "UNDER_REVIEW", "VERIFIED", "APPROVED", "REJECTED"] },
+        "officialRemarks": { "type": "string", "maxLength": 500 },
+        "submittedAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "timeline": { "type": "array" }
+      },
+      "required": [
+        "id",
+        "applicantUserId",
+        "applicantName",
+        "propertyId",
+        "surveyNumber",
+        "applicationType",
+        "description",
+        "status",
+        "submittedAt",
+        "updatedAt",
+        "timeline"
+      ]
+    },
+    "LandComplaint": {
+      "title": "LandComplaint",
+      "description": "Citizen fraud report, boundary dispute, or encroachment complaint.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "complainantUserId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "complainantName": { "type": "string", "maxLength": 120 },
+        "propertyId": { "type": "string", "maxLength": 80 },
+        "surveyNumber": { "type": "string", "maxLength": 80 },
+        "category": { "type": "string", "enum": ["BOUNDARY_DISPUTE", "FRAUD_REPORT", "RECORD_DISCREPANCY", "ENCROACHMENT"] },
+        "subject": { "type": "string", "minLength": 4, "maxLength": 160 },
+        "description": { "type": "string", "minLength": 10, "maxLength": 1500 },
+        "status": { "type": "string", "enum": ["SUBMITTED", "UNDER_REVIEW", "VERIFIED", "APPROVED", "REJECTED"] },
+        "resolutionNotes": { "type": "string", "maxLength": 500 },
+        "submittedAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "complainantUserId",
+        "complainantName",
+        "propertyId",
+        "surveyNumber",
+        "category",
+        "subject",
+        "description",
+        "status",
+        "submittedAt",
+        "updatedAt"
+      ]
+    },
+    "AuditLogEntry": {
+      "title": "AuditLogEntry",
+      "description": "Append-only governance audit trail entry.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorUserId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "maxLength": 120 },
+        "actorRole": { "type": "string", "enum": ["CITIZEN", "OFFICIAL"] },
+        "action": { "type": "string", "maxLength": 80 },
+        "entityType": { "type": "string", "maxLength": 60 },
+        "entityId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "maxLength": 400 },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "actorUserId", "actorName", "actorRole", "action", "entityType", "entityId", "summary", "timestamp"]
+    },
+    "SeedMeta": {
+      "title": "SeedMeta",
+      "description": "Sentinel document recording one-time sample parcel seeding.",
+      "type": "object",
+      "properties": {
+        "seeded": { "type": "boolean" },
+        "seededBy": { "type": "string", "maxLength": 128 },
+        "seededAt": { "type": "string", "format": "date-time" },
+        "parcelCount": { "type": "number" },
+        "datasetVersion": { "type": "number" }
+      },
+      "required": ["seeded", "seededBy", "seededAt", "parcelCount"]
+    },
+    "LedgerProperty": {
+      "title": "LedgerProperty",
+      "description": "Firestore-backed immutable land ledger property registration.",
+      "type": "object",
+      "properties": {
+        "propertyId": { "type": "string", "minLength": 1, "maxLength": 80, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "surveyNumber": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "subdivisionNumber": { "type": "string", "maxLength": 40 },
+        "district": { "type": "string", "maxLength": 100 },
+        "taluk": { "type": "string", "maxLength": 100 },
+        "hobli": { "type": "string", "maxLength": 100 },
+        "village": { "type": "string", "maxLength": 100 },
+        "area": { "type": "string", "maxLength": 80 },
+        "currentOwnerReference": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "submittedByUserId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "registrationStatus": { "type": "string", "enum": ["PENDING_VERIFICATION", "ACTIVE", "REJECTED"] },
+        "verifiedBy": { "type": "string", "maxLength": 120 },
+        "documentHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "fileName": { "type": "string", "maxLength": 160 },
+        "pendingTransferLock": { "type": "boolean" },
+        "rejectionReason": { "type": "string", "maxLength": 400 },
+        "lastTxId": { "type": "string", "maxLength": 128 },
+        "blockReference": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "propertyId",
+        "surveyNumber",
+        "subdivisionNumber",
+        "district",
+        "taluk",
+        "hobli",
+        "village",
+        "area",
+        "currentOwnerReference",
+        "submittedByUserId",
+        "registrationStatus",
+        "documentHash",
+        "pendingTransferLock",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LedgerTransaction": {
+      "title": "LedgerTransaction",
+      "description": "Append-only SHA-256 hash-linked block transaction.",
+      "type": "object",
+      "properties": {
+        "txId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "blockNumber": { "type": "number" },
+        "blockReference": { "type": "string", "maxLength": 60 },
+        "previousBlockHash": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "blockHash": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "propertyId": { "type": "string", "maxLength": 80 },
+        "txType": { "type": "string", "enum": ["GENESIS_REGISTER", "TRANSFER_COMMIT", "REGISTRATION_REJECTED", "TRANSFER_REJECTED"] },
+        "previousOwnerReference": { "type": "string", "maxLength": 120 },
+        "newOwnerReference": { "type": "string", "maxLength": 120 },
+        "officerReference": { "type": "string", "maxLength": 120 },
+        "applicationRef": { "type": "string", "maxLength": 128 },
+        "documentHash": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "maxLength": 40 },
+        "remarks": { "type": "string", "maxLength": 400 },
+        "mspId": { "type": "string", "maxLength": 60 },
+        "recordedByUserId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "timestamp": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "txId",
+        "blockNumber",
+        "blockReference",
+        "previousBlockHash",
+        "blockHash",
+        "propertyId",
+        "txType",
+        "previousOwnerReference",
+        "newOwnerReference",
+        "officerReference",
+        "documentHash",
+        "status",
+        "remarks",
+        "mspId",
+        "recordedByUserId",
+        "timestamp"
+      ]
+    },
+    "TransferRequest": {
+      "title": "TransferRequest",
+      "description": "Two-step ownership transfer workflow request awaiting buyer confirmation and Official approval.",
+      "type": "object",
+      "properties": {
+        "requestId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "propertyId": { "type": "string", "maxLength": 80 },
+        "sellerOwnerRef": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "buyerOwnerRef": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "initiatedByUserId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "buyerAccepted": { "type": "boolean" },
+        "buyerAcceptedByUserId": { "type": "string", "maxLength": 128 },
+        "documentHash": { "type": "string", "minLength": 64, "maxLength": 64, "pattern": "^[a-f0-9]{64}$" },
+        "status": { "type": "string", "enum": ["INITIATED", "BUYER_ACCEPTED", "APPROVED", "REJECTED"] },
+        "rejectionReason": { "type": "string", "maxLength": 400 },
+        "fabricTxId": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "requestId",
+        "propertyId",
+        "sellerOwnerRef",
+        "buyerOwnerRef",
+        "initiatedByUserId",
+        "buyerAccepted",
+        "documentHash",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "HashVerificationLog": {
+      "title": "HashVerificationLog",
+      "description": "Recorded SHA-256 document integrity verification result.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "expectedHash": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "computedHash": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "integrityValid": { "type": "boolean" },
+        "status": { "type": "string", "maxLength": 40 },
+        "sourceLabel": { "type": "string", "maxLength": 160 },
+        "fileSizeBytes": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "expectedHash", "computedHash", "integrityValid", "status", "sourceLabel", "fileSizeBytes", "createdAt"]
+    },
+    "VerificationLog": {
+      "title": "VerificationLog",
+      "description": "Structured ownership verification lookup history per user.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "maxLength": 120 },
+        "queryText": { "type": "string", "maxLength": 120 },
+        "propertyId": { "type": "string", "maxLength": 80 },
+        "surveyNumber": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["VERIFIED", "PENDING", "UNAVAILABLE", "REJECTED"] },
+        "sourceAuthority": { "type": "string", "maxLength": 200 },
+        "authorized": { "type": "boolean" },
+        "checkedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "userName", "queryText", "propertyId", "surveyNumber", "status", "sourceAuthority", "authorized", "checkedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Non-PII account profile and role metadata."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateInfo" },
+      "description": "Isolated PII subcollection (email, phone)."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted Government Official role markers."
+    },
+    "/landRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/LandRecord" },
+      "description": "Public land parcel metadata and GeoJSON boundary vertices."
+    },
+    "/landRecords/{recordId}/ownership/{docId}": {
+      "schema": { "$ref": "#/entities/LandOwnership" },
+      "description": "Restricted ownership and transaction records."
+    },
+    "/taxRecords/{propertyId}": {
+      "schema": { "$ref": "#/entities/PropertyTaxRecord" },
+      "description": "Property tax assessment summaries."
+    },
+    "/documents/{docId}": {
+      "schema": { "$ref": "#/entities/LandDocument" },
+      "description": "Document metadata records."
+    },
+    "/documents/{docId}/files/{chunkId}": {
+      "schema": { "$ref": "#/entities/DocumentFileChunk" },
+      "description": "Immutable Base64 file chunks for uploaded citizen images and PDFs."
+    },
+    "/applications/{appId}": {
+      "schema": { "$ref": "#/entities/LandApplication" },
+      "description": "Citizen governance applications."
+    },
+    "/complaints/{cmpId}": {
+      "schema": { "$ref": "#/entities/LandComplaint" },
+      "description": "Citizen fraud reports and land complaints."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLogEntry" },
+      "description": "Append-only governance audit trail."
+    },
+    "/meta/{docId}": {
+      "schema": { "$ref": "#/entities/SeedMeta" },
+      "description": "System sentinel metadata for one-time sample seeding."
+    },
+    "/ledgerProperties/{propertyId}": {
+      "schema": { "$ref": "#/entities/LedgerProperty" },
+      "description": "Firestore-backed land ledger property registrations."
+    },
+    "/ledgerTransactions/{txId}": {
+      "schema": { "$ref": "#/entities/LedgerTransaction" },
+      "description": "Immutable SHA-256 hash-linked block transactions."
+    },
+    "/transferRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/TransferRequest" },
+      "description": "Two-step ownership transfer requests."
+    },
+    "/hashVerifications/{verifyId}": {
+      "schema": { "$ref": "#/entities/HashVerificationLog" },
+      "description": "SHA-256 document integrity verification logs."
+    },
+    "/verificationLogs/{logId}": {
+      "schema": { "$ref": "#/entities/VerificationLog" },
+      "description": "Ownership verification lookup history."
+    }
+  }
+}

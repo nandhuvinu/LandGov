@@ -1,0 +1,15 @@
+<resources>
+    <string name="app_name">LandGov</string>
+    <string name="app_tagline">Integrated GIS Digital Public Infrastructure</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_map">GIS Map</string>
+    <string name="nav_search">Search</string>
+    <string name="nav_services">Services</string>
+    <string name="nav_official">Official</string>
+    <string name="nav_ledger">Ledger</string>
+    <string name="sign_in_with_google">Sign in with Google</string>
+    <string name="signing_in_google">Signing in with Google…</string>
+    <string name="sign_out">Sign Out</string>
+    <string name="offline_banner">Offline Mode — Cached registry active; changes sync on reconnect</string>
+    <string name="error_network_retry">Retry</string>
+</resources>

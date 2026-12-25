@@ -1,0 +1,773 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // 1. Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isOfficial() {
+      return isSignedIn() && (
+        (isEmailVerified() && 'email' in request.auth.token && request.auth.token.email.lower() == 'upparvinny@gmail.com') ||
+        (isEmailVerified() && exists(/databases/$(database)/documents/admins/$(request.auth.uid)))
+      );
+    }
+
+    // --- Validation Blueprints ---
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'role', 'pendingOfficialRequest', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'fullName', 'role', 'pendingOfficialRequest', 'createdAt', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120
+        && data.role in ['CITIZEN', 'OFFICIAL']
+        && data.pendingOfficialRequest is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivate(data) {
+      return data.keys().hasAll(['uid', 'email', 'phone', 'emailVerified', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'phone', 'emailVerified', 'securityQuestion', 'securityAnswerHash', 'updatedAt'])
+        && isValidId(data.uid)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.phone is string && data.phone.size() <= 30
+        && data.emailVerified is bool
+        && (!('securityQuestion' in data) || (data.securityQuestion is string && data.securityQuestion.size() <= 160))
+        && (!('securityAnswerHash' in data) || (data.securityAnswerHash is string && data.securityAnswerHash.size() == 64 && data.securityAnswerHash.matches('^[a-f0-9]{64}$')))
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdminRecord(data) {
+      return data.keys().hasAll(['uid', 'grantedBy', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'grantedBy', 'createdAt'])
+        && isValidId(data.uid)
+        && data.grantedBy is string && data.grantedBy.size() <= 128
+        && data.createdAt is timestamp;
+    }
+
+    function isValidLandRecord(data) {
+      return data.keys().hasAll([
+          'id', 'surveyNumber', 'propertyId', 'areaSqMeters', 'areaDisplay',
+          'village', 'taluk', 'district', 'state', 'landUse',
+          'verificationStatus', 'disputeStatus', 'centroid', 'boundaryPoints',
+          'boundarySummary', 'lastUpdatedAt', 'dataSource', 'isIllustrativeSample', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'surveyNumber', 'propertyId', 'ownerName', 'areaSqMeters', 'areaDisplay',
+          'village', 'taluk', 'district', 'state', 'landUse',
+          'verificationStatus', 'disputeStatus', 'restrictionNote', 'centroid', 'boundaryPoints',
+          'boundarySummary', 'lastUpdatedAt', 'dataSource', 'isIllustrativeSample', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.surveyNumber is string && data.surveyNumber.size() >= 1 && data.surveyNumber.size() <= 80
+        && data.propertyId is string && data.propertyId.size() >= 1 && data.propertyId.size() <= 80
+        && (!('ownerName' in data) || (data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 160))
+        && data.areaSqMeters is number && data.areaSqMeters >= 0
+        && data.areaDisplay is string && data.areaDisplay.size() <= 100
+        && data.village is string && data.village.size() <= 100
+        && data.taluk is string && data.taluk.size() <= 100
+        && data.district is string && data.district.size() <= 100
+        && data.state is string && data.state.size() <= 100
+        && data.landUse in ['RESIDENTIAL', 'AGRICULTURAL', 'COMMERCIAL', 'INDUSTRIAL', 'GOVERNMENT']
+        && data.verificationStatus in ['VERIFIED', 'PENDING', 'UNAVAILABLE', 'REJECTED']
+        && data.disputeStatus in ['NONE', 'UNDER_REVIEW', 'DISPUTED', 'RESTRICTED']
+        && (!('restrictionNote' in data) || data.restrictionNote == null || (data.restrictionNote is string && data.restrictionNote.size() <= 400))
+        && data.centroid is map && data.centroid.keys().hasAll(['lat', 'lng']) && data.centroid.keys().hasOnly(['lat', 'lng'])
+        && data.centroid.lat is number && data.centroid.lng is number
+        && data.boundaryPoints is list && data.boundaryPoints.size() >= 3 && data.boundaryPoints.size() <= 50
+        && data.boundaryPoints[0] is map
+        && data.boundarySummary is string && data.boundarySummary.size() <= 300
+        && data.lastUpdatedAt is string && data.lastUpdatedAt.size() <= 64
+        && data.dataSource is string && data.dataSource.size() <= 160
+        && data.isIllustrativeSample is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOwnership(data) {
+      return data.keys().hasAll(['recordId', 'ownerUserIds', 'currentOwners', 'transactionHistory', 'updatedAt'])
+        && data.keys().hasOnly(['recordId', 'ownerUserIds', 'currentOwners', 'transactionHistory', 'updatedAt'])
+        && isValidId(data.recordId)
+        && data.ownerUserIds is list && data.ownerUserIds.size() <= 20
+        && (data.ownerUserIds.size() == 0 || data.ownerUserIds[0] is string)
+        && data.currentOwners is list && data.currentOwners.size() <= 20
+        && (data.currentOwners.size() == 0 || data.currentOwners[0] is map)
+        && data.transactionHistory is list && data.transactionHistory.size() <= 50
+        && (data.transactionHistory.size() == 0 || data.transactionHistory[0] is map)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTaxRecord(data) {
+      return data.keys().hasAll([
+          'propertyId', 'surveyNumber', 'assessmentYear', 'annualTaxAmount',
+          'currency', 'outstandingAmount', 'paymentStatus', 'dueDate',
+          'externalGatewayConnected', 'gatewayNotice', 'dataSource', 'history', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'propertyId', 'surveyNumber', 'assessmentYear', 'annualTaxAmount',
+          'currency', 'outstandingAmount', 'paymentStatus', 'dueDate',
+          'externalGatewayConnected', 'gatewayNotice', 'dataSource', 'history', 'updatedAt'
+        ])
+        && data.propertyId is string && data.propertyId.size() <= 80
+        && data.surveyNumber is string && data.surveyNumber.size() <= 80
+        && data.assessmentYear is string && data.assessmentYear.size() <= 20
+        && data.annualTaxAmount is number && data.annualTaxAmount >= 0
+        && data.currency is string && data.currency.size() <= 10
+        && data.outstandingAmount is number && data.outstandingAmount >= 0
+        && data.paymentStatus in ['PAID', 'DUE', 'PARTIAL', 'UNAVAILABLE']
+        && data.dueDate is string && data.dueDate.size() <= 32
+        && data.externalGatewayConnected is bool
+        && data.gatewayNotice is string && data.gatewayNotice.size() <= 300
+        && data.dataSource is string && data.dataSource.size() <= 160
+        && data.history is list && data.history.size() <= 30
+        && (data.history.size() == 0 || data.history[0] is map)
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLandDocument(data) {
+      return data.keys().hasAll([
+          'id', 'propertyId', 'surveyNumber', 'title', 'documentType',
+          'mimeType', 'fileSizeBytes', 'originalFileName', 'uploadedByUserId',
+          'uploadedByName', 'verificationStatus', 'uploadedAt', 'updatedAt', 'history'
+        ])
+        && data.keys().hasOnly([
+          'id', 'propertyId', 'surveyNumber', 'title', 'documentType',
+          'mimeType', 'fileSizeBytes', 'originalFileName', 'uploadedByUserId',
+          'uploadedByName', 'verificationStatus', 'reviewNotes', 'uploadedAt',
+          'reviewedAt', 'updatedAt', 'history', 'hasFileContent', 'chunkCount', 'fileSha256'
+        ])
+        && isValidId(data.id)
+        && data.propertyId is string && data.propertyId.size() <= 80
+        && data.surveyNumber is string && data.surveyNumber.size() <= 80
+        && data.title is string && data.title.size() >= 2 && data.title.size() <= 160
+        && data.documentType in ['DEED', 'SURVEY_SKETCH', 'TAX_RECEIPT', 'IDENTITY_PROOF', 'OTHER']
+        && data.mimeType in ['application/pdf', 'image/png', 'image/jpeg', 'image/webp']
+        && data.fileSizeBytes is number && data.fileSizeBytes > 0 && data.fileSizeBytes <= 5242880
+        && data.originalFileName is string && data.originalFileName.size() <= 160
+        && isValidId(data.uploadedByUserId)
+        && data.uploadedByName is string && data.uploadedByName.size() <= 120
+        && data.verificationStatus in ['VERIFIED', 'PENDING', 'UNAVAILABLE', 'REJECTED']
+        && (!('reviewNotes' in data) || data.reviewNotes == null || (data.reviewNotes is string && data.reviewNotes.size() <= 400))
+        && data.uploadedAt is string && data.uploadedAt.size() <= 64
+        && (!('reviewedAt' in data) || data.reviewedAt == null || (data.reviewedAt is string && data.reviewedAt.size() <= 64))
+        && data.updatedAt is timestamp
+        && data.history is list && data.history.size() >= 1 && data.history.size() <= 30
+        && data.history[0] is map
+        && (!('hasFileContent' in data) || data.hasFileContent is bool)
+        && (!('chunkCount' in data) || (data.chunkCount is number && data.chunkCount >= 0 && data.chunkCount <= 10))
+        && (!('fileSha256' in data) || data.fileSha256 == null || isValidSha256(data.fileSha256));
+    }
+
+    function isValidDocumentFileChunk(data) {
+      return data.keys().hasAll([
+          'uploadedByUserId', 'chunkIndex', 'totalChunks', 'mimeType',
+          'originalFileName', 'base64Data', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'uploadedByUserId', 'chunkIndex', 'totalChunks', 'mimeType',
+          'originalFileName', 'base64Data', 'createdAt'
+        ])
+        && isValidId(data.uploadedByUserId)
+        && data.chunkIndex is number && data.chunkIndex >= 0 && data.chunkIndex <= 9
+        && data.totalChunks is number && data.totalChunks >= 1 && data.totalChunks <= 10
+        && data.chunkIndex < data.totalChunks
+        && data.mimeType in ['application/pdf', 'image/png', 'image/jpeg', 'image/webp']
+        && data.originalFileName is string && data.originalFileName.size() <= 160
+        && data.base64Data is string && data.base64Data.size() >= 1 && data.base64Data.size() <= 650000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidApplication(data) {
+      return data.keys().hasAll([
+          'id', 'applicantUserId', 'applicantName', 'propertyId', 'surveyNumber',
+          'applicationType', 'description', 'status', 'submittedAt', 'updatedAt', 'timeline'
+        ])
+        && data.keys().hasOnly([
+          'id', 'applicantUserId', 'applicantName', 'propertyId', 'surveyNumber',
+          'applicationType', 'description', 'status', 'officialRemarks', 'submittedAt',
+          'updatedAt', 'timeline'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.applicantUserId)
+        && data.applicantName is string && data.applicantName.size() <= 120
+        && data.propertyId is string && data.propertyId.size() <= 80
+        && data.surveyNumber is string && data.surveyNumber.size() <= 80
+        && data.applicationType in ['RECORD_CORRECTION', 'OWNERSHIP_VERIFICATION', 'BOUNDARY_SURVEY', 'MUTATION_REQUEST']
+        && data.description is string && data.description.size() >= 10 && data.description.size() <= 1500
+        && data.status in ['SUBMITTED', 'UNDER_REVIEW', 'VERIFIED', 'APPROVED', 'REJECTED']
+        && (!('officialRemarks' in data) || data.officialRemarks == null || (data.officialRemarks is string && data.officialRemarks.size() <= 500))
+        && data.submittedAt is string && data.submittedAt.size() <= 64
+        && data.updatedAt is timestamp
+        && data.timeline is list && data.timeline.size() >= 1 && data.timeline.size() <= 30
+        && data.timeline[0] is map;
+    }
+
+    function isValidComplaint(data) {
+      return data.keys().hasAll([
+          'id', 'complainantUserId', 'complainantName', 'propertyId', 'surveyNumber',
+          'category', 'subject', 'description', 'status', 'submittedAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'complainantUserId', 'complainantName', 'propertyId', 'surveyNumber',
+          'category', 'subject', 'description', 'status', 'resolutionNotes', 'submittedAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.complainantUserId)
+        && data.complainantName is string && data.complainantName.size() <= 120
+        && data.propertyId is string && data.propertyId.size() <= 80
+        && data.surveyNumber is string && data.surveyNumber.size() <= 80
+        && data.category in ['BOUNDARY_DISPUTE', 'FRAUD_REPORT', 'RECORD_DISCREPANCY', 'ENCROACHMENT']
+        && data.subject is string && data.subject.size() >= 4 && data.subject.size() <= 160
+        && data.description is string && data.description.size() >= 10 && data.description.size() <= 1500
+        && data.status in ['SUBMITTED', 'UNDER_REVIEW', 'VERIFIED', 'APPROVED', 'REJECTED']
+        && (!('resolutionNotes' in data) || data.resolutionNotes == null || (data.resolutionNotes is string && data.resolutionNotes.size() <= 500))
+        && data.submittedAt is string && data.submittedAt.size() <= 64
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAuditLog(data) {
+      return data.keys().hasAll(['id', 'actorUserId', 'actorName', 'actorRole', 'action', 'entityType', 'entityId', 'summary', 'timestamp'])
+        && data.keys().hasOnly(['id', 'actorUserId', 'actorName', 'actorRole', 'action', 'entityType', 'entityId', 'summary', 'timestamp'])
+        && isValidId(data.id)
+        && isValidId(data.actorUserId)
+        && data.actorName is string && data.actorName.size() <= 120
+        && data.actorRole in ['CITIZEN', 'OFFICIAL']
+        && data.action is string && data.action.size() <= 80
+        && data.entityType is string && data.entityType.size() <= 60
+        && data.entityId is string && data.entityId.size() <= 128
+        && data.summary is string && data.summary.size() <= 400
+        && data.timestamp is timestamp;
+    }
+
+    function isValidSeedMeta(data) {
+      return data.keys().hasAll(['seeded', 'seededBy', 'seededAt', 'parcelCount'])
+        && data.keys().hasOnly(['seeded', 'seededBy', 'seededAt', 'parcelCount', 'datasetVersion'])
+        && data.seeded is bool
+        && isValidId(data.seededBy)
+        && data.seededAt is timestamp
+        && data.parcelCount is number && data.parcelCount >= 0 && data.parcelCount <= 100
+        && (!('datasetVersion' in data) || (data.datasetVersion is number && data.datasetVersion >= 1 && data.datasetVersion <= 1000));
+    }
+
+    function isValidSha256(val) {
+      return val is string && val.size() == 64 && val.matches('^[a-f0-9]{64}$');
+    }
+
+    function isValidLedgerProperty(data) {
+      return data.keys().hasAll([
+          'propertyId', 'surveyNumber', 'subdivisionNumber', 'district', 'taluk',
+          'hobli', 'village', 'area', 'currentOwnerReference', 'submittedByUserId',
+          'registrationStatus', 'documentHash', 'pendingTransferLock', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'propertyId', 'surveyNumber', 'subdivisionNumber', 'district', 'taluk',
+          'hobli', 'village', 'area', 'currentOwnerReference', 'submittedByUserId',
+          'registrationStatus', 'verifiedBy', 'documentHash', 'fileName',
+          'pendingTransferLock', 'rejectionReason', 'lastTxId', 'blockReference',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.propertyId) && data.propertyId.size() <= 80
+        && data.surveyNumber is string && data.surveyNumber.size() >= 1 && data.surveyNumber.size() <= 80
+        && data.subdivisionNumber is string && data.subdivisionNumber.size() <= 40
+        && data.district is string && data.district.size() <= 100
+        && data.taluk is string && data.taluk.size() <= 100
+        && data.hobli is string && data.hobli.size() <= 100
+        && data.village is string && data.village.size() <= 100
+        && data.area is string && data.area.size() <= 80
+        && data.currentOwnerReference is string && data.currentOwnerReference.size() >= 1 && data.currentOwnerReference.size() <= 120
+        && isValidId(data.submittedByUserId)
+        && data.registrationStatus in ['PENDING_VERIFICATION', 'ACTIVE', 'REJECTED']
+        && (!('verifiedBy' in data) || (data.verifiedBy is string && data.verifiedBy.size() <= 120))
+        && isValidSha256(data.documentHash)
+        && (!('fileName' in data) || (data.fileName is string && data.fileName.size() <= 160))
+        && data.pendingTransferLock is bool
+        && (!('rejectionReason' in data) || data.rejectionReason == null || (data.rejectionReason is string && data.rejectionReason.size() <= 400))
+        && (!('lastTxId' in data) || (data.lastTxId is string && data.lastTxId.size() <= 128))
+        && (!('blockReference' in data) || (data.blockReference is string && data.blockReference.size() <= 60))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLedgerTransaction(data) {
+      return data.keys().hasAll([
+          'txId', 'blockNumber', 'blockReference', 'previousBlockHash', 'blockHash',
+          'propertyId', 'txType', 'previousOwnerReference', 'newOwnerReference',
+          'officerReference', 'documentHash', 'status', 'remarks', 'mspId',
+          'recordedByUserId', 'timestamp'
+        ])
+        && data.keys().hasOnly([
+          'txId', 'blockNumber', 'blockReference', 'previousBlockHash', 'blockHash',
+          'propertyId', 'txType', 'previousOwnerReference', 'newOwnerReference',
+          'officerReference', 'applicationRef', 'documentHash', 'status', 'remarks',
+          'mspId', 'recordedByUserId', 'timestamp'
+        ])
+        && isValidId(data.txId)
+        && data.blockNumber is number && data.blockNumber >= 1
+        && data.blockReference is string && data.blockReference.size() <= 60
+        && isValidSha256(data.previousBlockHash)
+        && isValidSha256(data.blockHash)
+        && data.propertyId is string && data.propertyId.size() >= 1 && data.propertyId.size() <= 80
+        && data.txType in ['GENESIS_REGISTER', 'TRANSFER_COMMIT', 'REGISTRATION_REJECTED', 'TRANSFER_REJECTED']
+        && data.previousOwnerReference is string && data.previousOwnerReference.size() <= 120
+        && data.newOwnerReference is string && data.newOwnerReference.size() <= 120
+        && data.officerReference is string && data.officerReference.size() <= 120
+        && (!('applicationRef' in data) || (data.applicationRef is string && data.applicationRef.size() <= 128))
+        && data.documentHash is string && data.documentHash.size() <= 64
+        && data.status is string && data.status.size() <= 40
+        && data.remarks is string && data.remarks.size() <= 400
+        && data.mspId is string && data.mspId.size() <= 60
+        && isValidId(data.recordedByUserId)
+        && data.timestamp is timestamp;
+    }
+
+    function isValidTransferRequest(data) {
+      return data.keys().hasAll([
+          'requestId', 'propertyId', 'sellerOwnerRef', 'buyerOwnerRef',
+          'initiatedByUserId', 'buyerAccepted', 'documentHash', 'status',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'requestId', 'propertyId', 'sellerOwnerRef', 'buyerOwnerRef',
+          'initiatedByUserId', 'buyerAccepted', 'buyerAcceptedByUserId',
+          'documentHash', 'status', 'rejectionReason', 'fabricTxId',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.requestId)
+        && data.propertyId is string && data.propertyId.size() >= 1 && data.propertyId.size() <= 80
+        && data.sellerOwnerRef is string && data.sellerOwnerRef.size() >= 1 && data.sellerOwnerRef.size() <= 120
+        && data.buyerOwnerRef is string && data.buyerOwnerRef.size() >= 1 && data.buyerOwnerRef.size() <= 120
+        && isValidId(data.initiatedByUserId)
+        && data.buyerAccepted is bool
+        && (!('buyerAcceptedByUserId' in data) || (data.buyerAcceptedByUserId is string && data.buyerAcceptedByUserId.size() <= 128))
+        && isValidSha256(data.documentHash)
+        && data.status in ['INITIATED', 'BUYER_ACCEPTED', 'APPROVED', 'REJECTED']
+        && (!('rejectionReason' in data) || data.rejectionReason == null || (data.rejectionReason is string && data.rejectionReason.size() <= 400))
+        && (!('fabricTxId' in data) || data.fabricTxId == null || (data.fabricTxId is string && data.fabricTxId.size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHashVerification(data) {
+      return data.keys().hasAll([
+          'id', 'userId', 'expectedHash', 'computedHash', 'integrityValid',
+          'status', 'sourceLabel', 'fileSizeBytes', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'expectedHash', 'computedHash', 'integrityValid',
+          'status', 'sourceLabel', 'fileSizeBytes', 'createdAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && isValidSha256(data.expectedHash)
+        && isValidSha256(data.computedHash)
+        && data.integrityValid is bool
+        && data.status is string && data.status.size() <= 40
+        && data.sourceLabel is string && data.sourceLabel.size() <= 160
+        && data.fileSizeBytes is number && data.fileSizeBytes >= 0
+        && data.createdAt is timestamp;
+    }
+
+    function isValidVerificationLog(data) {
+      return data.keys().hasAll([
+          'id', 'userId', 'userName', 'queryText', 'propertyId',
+          'surveyNumber', 'status', 'sourceAuthority', 'authorized', 'checkedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'userName', 'queryText', 'propertyId',
+          'surveyNumber', 'status', 'sourceAuthority', 'authorized', 'checkedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && data.userName is string && data.userName.size() <= 120
+        && data.queryText is string && data.queryText.size() <= 120
+        && data.propertyId is string && data.propertyId.size() <= 80
+        && data.surveyNumber is string && data.surveyNumber.size() <= 80
+        && data.status in ['VERIFIED', 'PENDING', 'UNAVAILABLE', 'REJECTED']
+        && data.sourceAuthority is string && data.sourceAuthority.size() <= 200
+        && data.authorized is bool
+        && data.checkedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+
+    // Users (non-PII profile)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isOfficial());
+      allow list: if isOfficial();
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && isOwner(userId)
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt <= request.time
+        && incoming().updatedAt <= request.time
+        && incoming().role == 'CITIZEN';
+      allow update: if isEmailVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt <= request.time
+        && (
+          // Tier 1: Official role approval
+          (isOfficial() && incoming().diff(existing()).affectedKeys().hasOnly(['role', 'pendingOfficialRequest', 'updatedAt'])) ||
+          // Tier 2: Owner updates display name or requests Official role
+          (isOwner(userId)
+            && incoming().role == existing().role
+            && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'pendingOfficialRequest', 'updatedAt']))
+        );
+      allow delete: if false;
+
+      // Isolated PII subcollection
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && docId == 'info' && (isOwner(userId) || isOfficial());
+        allow list: if false;
+        allow create: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(docId)
+          && docId == 'info'
+          && isValidUserPrivate(incoming())
+          && isOwner(userId)
+          && incoming().uid == request.auth.uid
+          && incoming().updatedAt <= request.time;
+        allow update: if isEmailVerified()
+          && isValidId(userId)
+          && isValidId(docId)
+          && docId == 'info'
+          && isValidUserPrivate(incoming())
+          && isOwner(userId)
+          && incoming().uid == existing().uid
+          && incoming().updatedAt <= request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'phone', 'emailVerified', 'securityQuestion', 'securityAnswerHash', 'updatedAt']);
+        allow delete: if false;
+      }
+    }
+
+    // Trusted Admin/Official marker documents
+    match /admins/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isOfficial());
+      allow list: if isOfficial();
+      allow create, update: if isOfficial()
+        && isValidId(userId)
+        && isValidAdminRecord(incoming())
+        && incoming().uid == userId
+        && incoming().createdAt <= request.time;
+      allow delete: if isOfficial() && isValidId(userId) && userId != request.auth.uid;
+    }
+
+    // Public Land Parcel Registry
+    match /landRecords/{recordId} {
+      allow get: if isValidId(recordId);
+      allow list: if true;
+      allow create: if isOfficial()
+        && isValidId(recordId)
+        && isValidLandRecord(incoming())
+        && incoming().id == recordId
+        && incoming().updatedAt <= request.time;
+      allow update: if isOfficial()
+        && isValidId(recordId)
+        && isValidLandRecord(incoming())
+        && incoming().id == existing().id
+        && incoming().updatedAt <= request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'ownerName', 'verificationStatus', 'disputeStatus', 'restrictionNote', 'lastUpdatedAt', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      // Restricted Ownership & Transaction History (Master Gate + PII Isolation)
+      match /ownership/{docId} {
+        allow get: if isValidId(recordId)
+          && isValidId(docId)
+          && docId == 'details'
+          && isSignedIn()
+          && (
+            isOfficial() ||
+            request.auth.uid in existing().ownerUserIds
+          );
+        allow list: if false;
+        allow create, update: if isOfficial()
+          && isValidId(recordId)
+          && isValidId(docId)
+          && docId == 'details'
+          && isValidOwnership(incoming())
+          && incoming().recordId == recordId
+          && incoming().updatedAt <= request.time
+          && exists(/databases/$(database)/documents/landRecords/$(recordId));
+        allow delete: if false;
+      }
+    }
+
+    // Property Tax Records (public non-PII summary, Official writes)
+    match /taxRecords/{propertyId} {
+      allow get: if isValidId(propertyId);
+      allow list: if true;
+      allow create, update: if isOfficial()
+        && isValidId(propertyId)
+        && isValidTaxRecord(incoming())
+        && incoming().propertyId == propertyId
+        && incoming().updatedAt <= request.time;
+      allow delete: if false;
+    }
+
+    // Supporting Land Document Metadata
+    match /documents/{docId} {
+      allow get: if isValidId(docId) && isSignedIn() && (
+        isOfficial() || existing().uploadedByUserId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isOfficial() || resource.data.uploadedByUserId == request.auth.uid
+      );
+      allow create: if isSignedIn()
+        && isValidId(docId)
+        && isValidLandDocument(incoming())
+        && incoming().id == docId
+        && incoming().uploadedByUserId == request.auth.uid
+        && incoming().verificationStatus == 'PENDING'
+        && incoming().updatedAt <= request.time;
+      allow update: if isOfficial()
+        && isValidId(docId)
+        && isValidLandDocument(incoming())
+        && incoming().id == existing().id
+        && incoming().uploadedByUserId == existing().uploadedByUserId
+        && incoming().updatedAt <= request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'verificationStatus', 'reviewNotes', 'reviewedAt', 'history', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      // Immutable Base64 file chunks (denormalized uploadedByUserId avoids parent get())
+      match /files/{chunkId} {
+        allow get: if isValidId(docId) && isValidId(chunkId) && isSignedIn() && (
+          isOfficial() || existing().uploadedByUserId == request.auth.uid
+        );
+        allow list: if isValidId(docId) && isSignedIn() && (
+          isOfficial() || resource.data.uploadedByUserId == request.auth.uid
+        );
+        allow create: if isSignedIn()
+          && isValidId(docId)
+          && isValidId(chunkId)
+          && isValidDocumentFileChunk(incoming())
+          && incoming().uploadedByUserId == request.auth.uid
+          && incoming().createdAt <= request.time;
+        allow update, delete: if false;
+      }
+    }
+
+    // Governance Applications
+    match /applications/{appId} {
+      allow get: if isValidId(appId) && isSignedIn() && (
+        isOfficial() || existing().applicantUserId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isOfficial() || resource.data.applicantUserId == request.auth.uid
+      );
+      allow create: if isSignedIn()
+        && isValidId(appId)
+        && isValidApplication(incoming())
+        && incoming().id == appId
+        && incoming().applicantUserId == request.auth.uid
+        && incoming().status == 'SUBMITTED'
+        && incoming().updatedAt <= request.time;
+      allow update: if isOfficial()
+        && isValidId(appId)
+        && isValidApplication(incoming())
+        && incoming().id == existing().id
+        && incoming().applicantUserId == existing().applicantUserId
+        && incoming().updatedAt <= request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'officialRemarks', 'timeline', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Land Complaints & Fraud Reports
+    match /complaints/{cmpId} {
+      allow get: if isValidId(cmpId) && isSignedIn() && (
+        isOfficial() || existing().complainantUserId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isOfficial() || resource.data.complainantUserId == request.auth.uid
+      );
+      allow create: if isSignedIn()
+        && isValidId(cmpId)
+        && isValidComplaint(incoming())
+        && incoming().id == cmpId
+        && incoming().complainantUserId == request.auth.uid
+        && incoming().status == 'SUBMITTED'
+        && incoming().updatedAt <= request.time;
+      allow update: if isOfficial()
+        && isValidId(cmpId)
+        && isValidComplaint(incoming())
+        && incoming().id == existing().id
+        && incoming().complainantUserId == existing().complainantUserId
+        && incoming().updatedAt <= request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'status', 'resolutionNotes', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Immutable Audit Logs
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isOfficial();
+      allow list: if isOfficial();
+      allow create: if isSignedIn()
+        && isValidId(logId)
+        && isValidAuditLog(incoming())
+        && incoming().id == logId
+        && incoming().actorUserId == request.auth.uid
+        && incoming().timestamp <= request.time
+        && (incoming().actorRole == 'CITIZEN' || isOfficial());
+      allow update, delete: if false;
+    }
+
+    // One-time Seed Sentinel
+    match /meta/{docId} {
+      allow get: if isValidId(docId) && docId == 'seed' && isSignedIn();
+      allow list: if false;
+      allow create, update: if isOfficial()
+        && isValidId(docId)
+        && docId == 'seed'
+        && isValidSeedMeta(incoming())
+        && incoming().seededBy == request.auth.uid
+        && incoming().seededAt <= request.time;
+      allow delete: if false;
+    }
+
+    // Unified Firestore Blockchain Ledger Properties
+    match /ledgerProperties/{propertyId} {
+      allow get: if isValidId(propertyId);
+      allow list: if true;
+      allow create: if isSignedIn()
+        && isValidId(propertyId)
+        && isValidLedgerProperty(incoming())
+        && incoming().propertyId == propertyId
+        && incoming().submittedByUserId == request.auth.uid
+        && incoming().registrationStatus == 'PENDING_VERIFICATION'
+        && incoming().pendingTransferLock == false
+        && incoming().createdAt <= request.time
+        && incoming().updatedAt <= request.time;
+      allow update: if isOfficial()
+        && isValidId(propertyId)
+        && isValidLedgerProperty(incoming())
+        && incoming().propertyId == existing().propertyId
+        && incoming().submittedByUserId == existing().submittedByUserId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt <= request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'currentOwnerReference', 'registrationStatus', 'verifiedBy',
+          'pendingTransferLock', 'rejectionReason', 'lastTxId', 'blockReference', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // Append-Only SHA-256 Hash-Linked Block Transactions
+    match /ledgerTransactions/{txId} {
+      allow get: if isValidId(txId);
+      allow list: if true;
+      allow create: if isOfficial()
+        && isValidId(txId)
+        && isValidLedgerTransaction(incoming())
+        && incoming().txId == txId
+        && incoming().recordedByUserId == request.auth.uid
+        && incoming().timestamp <= request.time;
+      allow update, delete: if false;
+    }
+
+    // Two-Step Ownership Transfer Requests
+    match /transferRequests/{requestId} {
+      allow get: if isValidId(requestId) && isSignedIn();
+      allow list: if isSignedIn();
+      allow create: if isSignedIn()
+        && isValidId(requestId)
+        && isValidTransferRequest(incoming())
+        && incoming().requestId == requestId
+        && incoming().initiatedByUserId == request.auth.uid
+        && incoming().status == 'INITIATED'
+        && incoming().buyerAccepted == false
+        && incoming().createdAt <= request.time
+        && incoming().updatedAt <= request.time;
+      allow update: if isSignedIn()
+        && isValidId(requestId)
+        && isValidTransferRequest(incoming())
+        && incoming().requestId == existing().requestId
+        && incoming().initiatedByUserId == existing().initiatedByUserId
+        && incoming().propertyId == existing().propertyId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt <= request.time
+        && (
+          // Official approves or rejects transfer
+          (isOfficial() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'rejectionReason', 'fabricTxId', 'updatedAt'
+          ])) ||
+          // Signed-in buyer confirms initiated transfer
+          (existing().status == 'INITIATED'
+            && incoming().status == 'BUYER_ACCEPTED'
+            && incoming().buyerAccepted == true
+            && incoming().buyerAcceptedByUserId == request.auth.uid
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'buyerAccepted', 'buyerAcceptedByUserId', 'status', 'updatedAt'
+            ]))
+        );
+      allow delete: if false;
+    }
+
+    // Document Integrity Verification Logs
+    match /hashVerifications/{verifyId} {
+      allow get: if isValidId(verifyId) && isSignedIn() && (
+        isOfficial() || existing().userId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isOfficial() || resource.data.userId == request.auth.uid
+      );
+      allow create: if isSignedIn()
+        && isValidId(verifyId)
+        && isValidHashVerification(incoming())
+        && incoming().id == verifyId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt <= request.time;
+      allow update, delete: if false;
+    }
+
+    // Structured Ownership Verification Lookup History
+    match /verificationLogs/{logId} {
+      allow get: if isValidId(logId) && isSignedIn() && (
+        isOfficial() || existing().userId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isOfficial() || resource.data.userId == request.auth.uid
+      );
+      allow create: if isSignedIn()
+        && isValidId(logId)
+        && isValidVerificationLog(incoming())
+        && incoming().id == logId
+        && incoming().userId == request.auth.uid
+        && incoming().checkedAt <= request.time;
+      allow update, delete: if false;
+    }
+  }
+}

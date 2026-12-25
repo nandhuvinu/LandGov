@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <rect width="128" height="128" rx="28" fill="#0E2D4A" />
+  <g stroke="#ffffff" stroke-opacity="0.28" stroke-width="1.5">
+    <line x1="22" y1="42" x2="106" y2="42" />
+    <line x1="22" y1="64" x2="106" y2="64" />
+    <line x1="22" y1="86" x2="106" y2="86" />
+    <line x1="42" y1="22" x2="42" y2="106" />
+    <line x1="64" y1="22" x2="64" y2="106" />
+    <line x1="86" y1="22" x2="86" y2="106" />
+  </g>
+  <polygon points="44,38 82,28 98,54 70,96 30,80" fill="none" stroke="#ffffff" stroke-width="4" stroke-linejoin="round" />
+  <line x1="44" y1="38" x2="70" y2="96" stroke="#ffffff" stroke-width="2" stroke-opacity="0.85" />
+  <line x1="30" y1="80" x2="82" y2="28" stroke="#ffffff" stroke-width="2" stroke-opacity="0.85" />
+  <path d="M74 52c-7.2 0-13 5.6-13 12.6 0 9.1 13 21.4 13 21.4s13-12.3 13-21.4C87 57.6 81.2 52 74 52z" fill="#0E2D4A" stroke="#10B981" stroke-width="3.5" />
+  <circle cx="74" cy="64" r="4.5" fill="#ffffff" />
+</svg>
